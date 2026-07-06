@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { collectionSteps, discoveryInitialSourceRows, discoverySteps, getTool, initialSourceRows } from '../lib/collection-tools.mjs';
 import { extractTickerMentions, rankDiscoveryCandidates, renderDiscoveryScanMarkdown } from '../lib/discovery.mjs';
+import { fetchFredSeries, filterMacroHeadlines, renderMacroContextMarkdown, summarizeFredSeries } from '../lib/macro.mjs';
 import { upsertWatchlistEntry } from '../lib/watchlist.mjs';
 import { summarizeCompanyInfo } from '../lib/company-info.mjs';
 import { parseEnv } from '../lib/env.mjs';
@@ -107,7 +108,7 @@ assert.ok(redTeamSkill.includes('thesis_survives'));
 assert.ok(redTeamSkill.toLowerCase().includes('circular sourcing'));
 
 assert.equal(getTool('fetch-sec').name, 'SEC filings collector');
-assert.deepEqual(collectionSteps().map((tool) => tool.id), ['fetch-sec', 'fetch-company-info', 'fetch-news', 'fetch-social-leads', 'fetch-market']);
+assert.deepEqual(collectionSteps().map((tool) => tool.id), ['fetch-sec', 'fetch-company-info', 'fetch-news', 'fetch-social-leads', 'fetch-market', 'fetch-macro']);
 assert.equal(getTool('fetch-company-info').name, 'Company info collector');
 assert.ok(initialSourceRows('TEST', {}).some((source) => source.id === 'trusted-news'));
 assert.ok(initialSourceRows('TEST', {}).some((source) => source.id === 'company-info'));
@@ -464,6 +465,86 @@ try {
   resetTwitterApiBudget();
   resetTikHubBudget();
 }
+
+// --- Stage 4 macro collector: config schema, FRED summarizer, headline filter ---
+const macroWatch = JSON.parse(readFileSync(new URL('../../config/macro-watch.json', import.meta.url), 'utf8'));
+assert.ok(macroWatch.fred.series.some((series) => series.id === 'DGS10'));
+assert.ok(macroWatch.fred.series.some((series) => series.id === 'CPIAUCSL'));
+assert.ok(macroWatch.fred.series.some((series) => series.id === 'VIXCLS'));
+assert.ok(macroWatch.fred.series.every((series) => ['delta', 'pct'].includes(series.changeMode)));
+assert.ok(macroWatch.rssTopics.length >= 3);
+assert.ok(macroWatch.rssTopics.every((topic) => topic.name && Array.isArray(topic.keywords)));
+assert.equal(typeof macroWatch.staleAfterHours, 'number');
+assert.ok(macroWatch.geopoliticalWatchItems.length >= 3);
+
+const fredObsDaily = [
+  { date: '2025-07-01', value: '3.50' },
+  { date: '2026-04-01', value: '4.00' },
+  { date: '2026-06-01', value: '4.20' },
+  { date: '2026-07-03', value: '4.40' },
+  { date: '2026-07-04', value: '.' }
+];
+const rateSummary = summarizeFredSeries({ id: 'DGS10', label: '10Y Treasury yield', category: 'rates', changeMode: 'delta' }, fredObsDaily);
+assert.equal(rateSummary.id, 'DGS10');
+assert.equal(rateSummary.latestValue, 4.4);
+assert.equal(rateSummary.latestDate, '2026-07-03');
+assert.equal(rateSummary.change1m, 0.2);
+assert.equal(rateSummary.change3m, 0.4);
+assert.equal(rateSummary.change12m, 0.9);
+assert.equal(rateSummary.direction, 'rising');
+
+const cpiObs = [
+  { date: '2025-07-01', value: '310.0' },
+  { date: '2026-04-01', value: '316.0' },
+  { date: '2026-06-01', value: '319.5' },
+  { date: '2026-07-01', value: '320.0' }
+];
+const cpiSummary = summarizeFredSeries({ id: 'CPIAUCSL', label: 'CPI', category: 'inflation', changeMode: 'pct' }, cpiObs);
+assert.equal(cpiSummary.latestValue, 320);
+assert.equal(cpiSummary.change12m, 3.23);
+assert.equal(cpiSummary.direction, 'rising');
+
+const emptySummary = summarizeFredSeries({ id: 'EMPTY', changeMode: 'delta' }, [{ date: '2026-01-01', value: '.' }]);
+assert.equal(emptySummary.latestValue, null);
+assert.equal(emptySummary.direction, 'unknown');
+
+const macroHeadlines = filterMacroHeadlines([
+  { title: 'New tariff schedule announced for China imports', url: 'u1', source: 'Federal Reserve Press Releases' },
+  { title: 'Unemployment rate unchanged in June', url: 'u2', source: 'BLS Latest Numbers' },
+  { title: 'OPEC agrees to cut oil supply quotas', url: 'u3', source: 'BLS Latest Numbers' }
+], [
+  { name: 'Tariffs / trade policy', keywords: ['tariff', 'trade restriction'] },
+  { name: 'Energy security', keywords: ['opec', 'oil supply'] }
+]);
+assert.equal(macroHeadlines.length, 2);
+assert.ok(macroHeadlines[0].matchedTopics.includes('Tariffs / trade policy'));
+assert.ok(macroHeadlines.some((headline) => headline.matchedTopics.includes('Energy security')));
+
+const fredFetcherUrls = [];
+const fredFetcher = async (url) => {
+  fredFetcherUrls.push(String(url));
+  return { ok: true, status: 200, json: async () => ({ observations: fredObsDaily }) };
+};
+const fredResult = await fetchFredSeries('DGS10', { apiKey: 'test-fred-key', fetcher: fredFetcher, cacheTtlMs: 0 });
+assert.equal(fredResult.observations.length, 5);
+assert.ok(fredFetcherUrls[0].includes('series_id=DGS10'));
+assert.ok(fredFetcherUrls[0].includes('file_type=json'));
+assert.ok(fredFetcherUrls[0].includes('api_key=test-fred-key'));
+assert.ok(!fredResult.sourceUrl.includes('test-fred-key'));
+assert.ok(fredResult.sourceUrl.toLowerCase().includes('redacted'));
+
+const macroMd = renderMacroContextMarkdown({
+  date: '2026-07-05',
+  series: [rateSummary, cpiSummary],
+  headlines: macroHeadlines,
+  geopoliticalWatchItems: ['US-China tariffs and export controls', 'Taiwan strait risk'],
+  skippedSources: [{ source: 'FRED', reason: 'FRED_API_KEY is not set.' }],
+  failures: []
+});
+assert.ok(macroMd.includes('DGS10'));
+assert.ok(macroMd.includes('## Geopolitical headlines'));
+assert.ok(macroMd.includes('US-China tariffs and export controls'));
+assert.ok(macroMd.includes('## Skipped sources'));
 
 // --- Stage 3 discovery funnel: registry, ticker extraction, ranking, watchlist upsert ---
 assert.deepEqual(discoverySteps().map((tool) => tool.id), ['fetch-social-discovery']);

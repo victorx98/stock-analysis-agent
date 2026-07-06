@@ -13,6 +13,7 @@
     "fetch:news": "node tools/fetch-trusted-news.mjs",
     "fetch:social": "node tools/fetch-social-leads.mjs",
     "fetch:market": "node tools/fetch-market-trends.mjs",
+    "fetch:macro": "node tools/fetch-macro-indicators.mjs",
     "create:run": "node tools/create-run-analysis.mjs",
     "build:index": "node tools/build-index.mjs",
     "pipeline": "node tools/run-pipeline.mjs",

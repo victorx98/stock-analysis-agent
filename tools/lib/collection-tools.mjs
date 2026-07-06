@@ -1,4 +1,4 @@
-export const COLLECTION_TOOL_REGISTRY_VERSION = '6';
+export const COLLECTION_TOOL_REGISTRY_VERSION = '7';
 
 export const COLLECTION_TOOLS = [
   {
@@ -107,6 +107,26 @@ export const COLLECTION_TOOLS = [
         pathOrUrl: 'stocks/{ticker}/data/raw/market/',
         status: 'pending collection',
         notes: 'Daily price history and derived market trend metrics from the first available configured provider.'
+      }
+    ]
+  },
+  {
+    id: 'fetch-macro',
+    name: 'Macro indicators collector',
+    category: 'collection',
+    required: false,
+    command: ['node', 'tools/fetch-macro-indicators.mjs'],
+    npmCommand: 'npm run fetch:macro -- --ticker {ticker}',
+    description: 'Refreshes the shared macro snapshot (FRED series + macro-topic RSS headlines) under macro/; skips when fresh (staleness guard).',
+    sourceTemplates: [
+      {
+        id: 'macro-indicators',
+        source: 'Macro indicators',
+        type: 'Macro / geopolitical context',
+        tier: '1',
+        pathOrUrl: 'macro/data/processed/',
+        status: 'pending collection',
+        notes: 'FRED series snapshot and Fed/BLS macro headlines feeding the monthly regime brief (rules/11).'
       }
     ]
   }

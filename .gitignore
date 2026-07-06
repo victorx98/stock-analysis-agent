@@ -9,6 +9,12 @@ index-data.js
 # (same policy as /stocks/*/ below).
 /discovery/
 
+# Macro snapshots and briefs stay local (same policy as /stocks/*/ below).
+/macro/
+
+# Realized-performance ledger stays local (same policy as /stocks/*/ below).
+/scorecard/
+
 # Keep framework files such as rules, skills, tools, config, and templates.
 # Do not track company-specific stock analysis artifacts.
 /stocks/*/

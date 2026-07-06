@@ -24,7 +24,7 @@ Full approved plan: `/home/victor/.claude/plans/review-current-harness-framework
 **Goal**: `npm run fetch:macro` → FRED series + macro RSS headlines → macro/ snapshot with staleness guard; keyless = RSS-only.
 **Success Criteria**: Keyless exit 0 with RSS headlines; keyed populates series; rerun hits cache; pipeline records macro row.
 **Tests**: summarizeFredSeries + filterMacroHeadlines fixtures; macro-watch.json schema; collector order assertion updated.
-**Status**: Not Started
+**Status**: Complete
 
 ## Stage 5: Surface in artifacts + scorecard
 **Goal**: social-analysis.md + macro-context.md templates; signal.json new blocks (riskTrack, ideaOrigin, socialSentiment, macroContext, venturesome); summary.html panels; scorecard ledger; rules/09 + synthesis skill updates.

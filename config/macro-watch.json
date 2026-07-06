@@ -1,0 +1,30 @@
+{
+  "staleAfterHours": 24,
+  "fred": {
+    "note": "Free API key: https://fred.stlouisfed.org/docs/api/api_key.html. changeMode: delta = arithmetic points (rates/spreads), pct = percent change (indexes; 12m pct of CPI = YoY inflation).",
+    "series": [
+      { "id": "DFF", "label": "Effective fed funds rate", "category": "rates", "changeMode": "delta" },
+      { "id": "DGS10", "label": "10Y Treasury yield", "category": "rates", "changeMode": "delta" },
+      { "id": "T10Y2Y", "label": "10Y-2Y spread", "category": "rates", "changeMode": "delta" },
+      { "id": "CPIAUCSL", "label": "CPI (all urban)", "category": "inflation", "changeMode": "pct" },
+      { "id": "UNRATE", "label": "Unemployment rate", "category": "labor", "changeMode": "delta" },
+      { "id": "DTWEXBGS", "label": "Trade-weighted USD index", "category": "fx", "changeMode": "pct" },
+      { "id": "DCOILWTICO", "label": "WTI crude oil", "category": "energy", "changeMode": "pct" },
+      { "id": "VIXCLS", "label": "VIX", "category": "risk", "changeMode": "delta" }
+    ]
+  },
+  "rssTopics": [
+    { "name": "Tariffs / trade policy", "keywords": ["tariff", "trade restriction", "export control", "section 301", "trade agreement"] },
+    { "name": "China / Taiwan", "keywords": ["china", "taiwan", "semiconductor export", "entity list"] },
+    { "name": "Energy security", "keywords": ["opec", "oil supply", "natural gas", "energy prices"] },
+    { "name": "Monetary policy", "keywords": ["federal funds", "rate decision", "fomc", "quantitative"] },
+    { "name": "Sanctions", "keywords": ["sanction", "embargo"] }
+  ],
+  "geopoliticalWatchItems": [
+    "US-China tariffs and export controls",
+    "Taiwan strait risk (semiconductor supply chain)",
+    "Russia/Ukraine (energy, agriculture)",
+    "Middle East (oil, shipping lanes)",
+    "Industrial-policy subsidies and election-driven policy discontinuities"
+  ]
+}

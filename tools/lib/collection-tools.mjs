@@ -1,4 +1,4 @@
-export const COLLECTION_TOOL_REGISTRY_VERSION = '5';
+export const COLLECTION_TOOL_REGISTRY_VERSION = '6';
 
 export const COLLECTION_TOOLS = [
   {
@@ -112,8 +112,81 @@ export const COLLECTION_TOOLS = [
   }
 ];
 
+/**
+ * Market-wide discovery tools (no --ticker). These mirror COLLECTION_TOOLS
+ * conventions but run against the repo-level discovery/ tree; see
+ * rules/10-discovery-and-venturesome-track.md for the workflow.
+ */
+export const DISCOVERY_TOOLS = [
+  {
+    id: 'create-discovery-run',
+    name: 'Discovery run scaffolder',
+    category: 'discovery-prep',
+    required: true,
+    command: ['node', 'tools/create-discovery-run.mjs'],
+    npmCommand: 'npm run create:discovery',
+    description: 'Creates the discovery run folder with triage, candidates, and brief templates.'
+  },
+  {
+    id: 'fetch-social-discovery',
+    name: 'Social discovery scanner',
+    category: 'discovery-collection',
+    required: false,
+    command: ['node', 'tools/fetch-social-discovery.mjs'],
+    npmCommand: 'npm run discover:social',
+    description: 'Scans configured subreddits and X queries market-wide and ranks ticker mentions.',
+    sourceTemplates: [
+      {
+        id: 'discovery-social',
+        source: 'Social discovery scan',
+        type: 'Market-wide community leads',
+        tier: '3A',
+        pathOrUrl: 'discovery/data/raw/social/',
+        status: 'pending collection',
+        notes: 'Trending subreddit and X query scan; lead-only by rules/10. Providers as in fetch-social-leads.'
+      }
+    ]
+  }
+];
+
 export function collectionSteps() {
   return COLLECTION_TOOLS.filter((tool) => tool.category === 'collection');
+}
+
+/** Discovery collectors run by tools/run-discovery.mjs (prep step excluded, like collectionSteps). */
+export function discoverySteps() {
+  return DISCOVERY_TOOLS.filter((tool) => tool.category === 'discovery-collection');
+}
+
+/** Look up a discovery tool by id (parallel to getTool for COLLECTION_TOOLS). */
+export function getDiscoveryTool(toolId) {
+  const tool = DISCOVERY_TOOLS.find((candidate) => candidate.id === toolId);
+  if (!tool) throw new Error(`Unknown discovery tool: ${toolId}`);
+  return tool;
+}
+
+/** Build the spawn command for a discovery tool (no ticker argument). */
+export function commandForDiscoveryTool(tool, options = {}) {
+  const args = [...tool.command.slice(1)];
+  if (options.date) args.push('--date', options.date);
+  return {
+    command: tool.command[0],
+    args,
+    display: `${tool.command[0]} ${args.join(' ')}`
+  };
+}
+
+/** Initial source-inventory rows for a discovery run (no ticker substitution needed). */
+export function discoveryInitialSourceRows() {
+  return DISCOVERY_TOOLS.flatMap((tool) => tool.sourceTemplates || []).map((source) => ({ ...source }));
+}
+
+/** Reference command list recorded in discovery run metadata. */
+export function standardDiscoveryCommands() {
+  return [
+    'npm run discovery',
+    ...DISCOVERY_TOOLS.map((tool) => tool.npmCommand)
+  ];
 }
 
 export function getTool(toolId) {

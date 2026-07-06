@@ -18,7 +18,7 @@ Full approved plan: `/home/victor/.claude/plans/review-current-harness-framework
 **Goal**: `npm run discovery` → audited discovery/runs/<DATE>/ scan + triage scaffolds; social-discovery-triage + community-claim-verification skills; watchlist promotion tooling.
 **Success Criteria**: Keyless discovery run end-to-end produces audited run + ranked scan; same-day rerun gets -02 suffix.
 **Tests**: extractTickerMentions fixtures; create-discovery-run scaffold in temp dir; discovery-scope source inventory; upsertWatchlistEntry cases.
-**Status**: Not Started
+**Status**: Complete
 
 ## Stage 4: Macro/geo collector
 **Goal**: `npm run fetch:macro` → FRED series + macro RSS headlines → macro/ snapshot with staleness guard; keyless = RSS-only.

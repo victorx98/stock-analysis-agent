@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { COLLECTION_TOOL_REGISTRY_VERSION, initialSourceRows, standardCommands } from './collection-tools.mjs';
+import { COLLECTION_TOOL_REGISTRY_VERSION, discoveryInitialSourceRows, initialSourceRows, standardCommands, standardDiscoveryCommands } from './collection-tools.mjs';
 import { exists, readJson, writeJson, writeText } from './fs-utils.mjs';
 
 const SECTION_HEADING = 'Collection and Tooling Notes';
@@ -156,8 +156,15 @@ function sectionRegex(heading) {
   return new RegExp(`(^## ${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n)([\\s\\S]*?)(?=\\n## |$)`, 'm');
 }
 
+/** Base source rows for a run: discovery runs use the discovery templates, ticker runs the ticker templates. */
+function baseSourceRows(metadata) {
+  if (metadata.scope === 'discovery') return discoveryInitialSourceRows();
+  return initialSourceRows(metadata.ticker, {});
+}
+
 async function updateDecisionBrief(runDir, metadata) {
-  const briefPath = path.join(runDir, 'decision-brief.md');
+  // Discovery runs summarize into discovery-brief.md; ticker runs keep decision-brief.md.
+  const briefPath = path.join(runDir, metadata.briefFile || 'decision-brief.md');
   if (!(await exists(briefPath))) return;
 
   const markdown = await readFile(briefPath, 'utf8');
@@ -195,6 +202,32 @@ export function createInitialRunMetadata({ ticker, company, runDate, profile = {
   };
 }
 
+/**
+ * Initial metadata for a market-wide discovery run (no ticker). The `scope`
+ * and `briefFile` fields route the shared audit machinery: source rows come
+ * from the discovery templates and collection notes land in discovery-brief.md.
+ */
+export function createInitialDiscoveryRunMetadata({ runDate }) {
+  return {
+    scope: 'discovery',
+    briefFile: 'discovery-brief.md',
+    runDate,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+    toolVersions: {
+      framework: frameworkVersion(),
+      node: process.version,
+      collectionToolRegistry: COLLECTION_TOOL_REGISTRY_VERSION
+    },
+    commands: standardDiscoveryCommands(),
+    sourceFiles: [],
+    sourcesUsed: discoveryInitialSourceRows(),
+    skippedSources: [],
+    knownFailures: [],
+    toolRuns: []
+  };
+}
+
 export function runMetadataPath(runDir) {
   return path.join(runDir, 'run-metadata.json');
 }
@@ -222,7 +255,7 @@ export async function recordToolRun(runDir, toolRun) {
     ...arrayValue(toolRun.sourceFiles)
   ].filter(Boolean), (file) => file);
   const sourcesUsed = mergeSourceRows(
-    initialSourceRows(metadata.ticker, {}),
+    baseSourceRows(metadata),
     [...arrayValue(metadata.sourcesUsed), ...arrayValue(toolRun.sourcesUsed)]
   );
   const skippedSources = uniqueBy([
@@ -245,10 +278,10 @@ export async function recordToolRun(runDir, toolRun) {
 }
 
 export function renderSourceInventory(metadata) {
-  const ticker = metadata.ticker || 'TICKER';
-  const sourceRows = mergeSourceRows(initialSourceRows(ticker, {}), arrayValue(metadata.sourcesUsed));
+  const label = metadata.scope === 'discovery' ? 'DISCOVERY' : (metadata.ticker || 'TICKER');
+  const sourceRows = mergeSourceRows(baseSourceRows(metadata), arrayValue(metadata.sourcesUsed));
   const lines = [
-    `# Source Inventory - ${ticker} - ${metadata.runDate || 'unknown'}`,
+    `# Source Inventory - ${label} - ${metadata.runDate || 'unknown'}`,
     '',
     '| Source | Type | Tier | Path/URL | Status | Notes |',
     '|---|---|---:|---|---|---|'

@@ -46,12 +46,20 @@ export function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export async function nextRunDir(ticker, baseDate = todayIso()) {
-  const base = path.join(stockDir(ticker), 'runs', baseDate);
+/**
+ * Next available dated directory under a base path: `<base>/<date>`, then
+ * `<base>/<date>-02` ... `<base>/<date>-99` (never overwrite prior runs).
+ */
+export async function nextDatedDir(baseDir, baseDate = todayIso()) {
+  const base = path.join(baseDir, baseDate);
   if (!(await exists(base))) return base;
   for (let i = 2; i < 100; i += 1) {
-    const candidate = path.join(stockDir(ticker), 'runs', `${baseDate}-${String(i).padStart(2, '0')}`);
+    const candidate = path.join(baseDir, `${baseDate}-${String(i).padStart(2, '0')}`);
     if (!(await exists(candidate))) return candidate;
   }
-  throw new Error(`Could not create unique run folder for ${ticker} on ${baseDate}`);
+  throw new Error(`Could not create unique run folder under ${baseDir} for ${baseDate}`);
+}
+
+export async function nextRunDir(ticker, baseDate = todayIso()) {
+  return nextDatedDir(path.join(stockDir(ticker), 'runs'), baseDate);
 }

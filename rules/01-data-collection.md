@@ -25,6 +25,9 @@ For each ticker run:
 - Store valuation, CEO, insider transaction, and buyback source notes in the run artifacts when raw data cannot be collected automatically.
 - Store broad lead sources and verification attempts in `stocks/<TICKER>/runs/<RUN_DATE>/edge-lab.md`; preserve enough URLs, paths, or search terms for the lead to be repeatable.
 - Store prior-thesis review and lessons learned in `stocks/<TICKER>/runs/<RUN_DATE>/thesis-review.md`.
+- Store per-ticker social lead data under `stocks/<TICKER>/data/raw/social/` (raw) and `stocks/<TICKER>/data/processed/` (digest).
+- Store market-wide discovery scans under `discovery/data/raw/social/` and `discovery/data/processed/`; store triage, candidates, and dossiers under `discovery/runs/<RUN_DATE>/` (see `rules/10-discovery-and-venturesome-track.md`).
+- Store macro snapshots under `macro/data/raw/` and `macro/data/processed/`, with the latest pointer in `macro/latest.json` (see `rules/11-macro-geo-context.md`).
 
 ## Missing data
 

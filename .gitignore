@@ -5,6 +5,10 @@ node_modules/
 index-data.js
 .cache/
 
+# Discovery scans, triage judgments, and candidate dossiers stay local
+# (same policy as /stocks/*/ below).
+/discovery/
+
 # Keep framework files such as rules, skills, tools, config, and templates.
 # Do not track company-specific stock analysis artifacts.
 /stocks/*/

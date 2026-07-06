@@ -64,6 +64,28 @@ Use relevant skills from `.agents/skills/` when the task matches their descripti
 9. Produce a final run brief in `decision-brief.md` and update `summary.html` only after evidence review, using the canonical summary template/style and including a historical trend summary, prior-judgment reflection, edge-lab summary, and end-of-report source appendix.
 10. Run `npm run build:index` to refresh the local, ignored `index-data.js` directory data used by root `index.html`.
 
+## Market-wide discovery workflow
+
+To hunt for candidates beyond the watchlist (full policy in `rules/10-discovery-and-venturesome-track.md`):
+
+1. Run the discovery pipeline:
+
+   ```bash
+   npm run discovery
+   ```
+
+   This scaffolds `discovery/runs/<RUN_DATE>/` and scans the subreddits and X queries configured in `config/discovery-sources.json`.
+
+2. Run the `social-discovery-triage` skill on the run folder: apply the universe floor, pump-suspect, and substance screens from `config/discovery-policy.json`; extract community claims; name a mispricing mechanism; fill `discovery-triage.md` and `candidates.json`.
+3. For each `verify_deep_dive` candidate, promote it (idempotent watchlist upsert + ticker scaffold):
+
+   ```bash
+   npm run promote:candidate -- --ticker <TICKER> --company "<Company Name>" --discovery-run discovery/runs/<RUN_DATE>
+   ```
+
+4. Run the `community-claim-verification` skill: verify claims against primary sources, hunt adjacent overlooked facts via the rules/10 hunting map, write the dossier, then run the standard per-ticker workflow above.
+5. Author the cycle's discovery report under `reports/<RUN_DATE>-social-discovery.html` with detail pages per `rules/07-output-standards.md`.
+
 ## Evidence rules
 
 - Prefer primary sources: SEC filings, company investor relations, earnings releases, call transcripts, regulatory releases, and official macro data.

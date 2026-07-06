@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { collectionSteps, getTool, initialSourceRows } from '../lib/collection-tools.mjs';
+import { collectionSteps, discoveryInitialSourceRows, discoverySteps, getTool, initialSourceRows } from '../lib/collection-tools.mjs';
+import { extractTickerMentions, rankDiscoveryCandidates, renderDiscoveryScanMarkdown } from '../lib/discovery.mjs';
+import { upsertWatchlistEntry } from '../lib/watchlist.mjs';
 import { summarizeCompanyInfo } from '../lib/company-info.mjs';
 import { parseEnv } from '../lib/env.mjs';
 import { cacheKey, cachedFetchJson, readCachedJson, writeCachedJson } from '../lib/fetch-cache.mjs';
 import { computeTrendMetrics } from '../lib/market.mjs';
 import { normalizeRedditPost } from '../lib/reddit.mjs';
-import { createInitialRunMetadata, initializeRunAudit, renderSourceInventory } from '../lib/run-audit.mjs';
+import { createInitialDiscoveryRunMetadata, createInitialRunMetadata, initializeRunAudit, renderSourceInventory } from '../lib/run-audit.mjs';
 import { summarizeRecentFilings } from '../lib/sec.mjs';
 import { dedupeByUrl, fetchRedditPostsWithSource, fetchXPostsWithSource, renderSocialLeadsMarkdown } from '../lib/social.mjs';
 import { fetchTikHubRedditPosts, fetchTikHubXPosts, resetTikHubBudget } from '../lib/tikhub.mjs';
@@ -462,6 +464,113 @@ try {
   resetTwitterApiBudget();
   resetTikHubBudget();
 }
+
+// --- Stage 3 discovery funnel: registry, ticker extraction, ranking, watchlist upsert ---
+assert.deepEqual(discoverySteps().map((tool) => tool.id), ['fetch-social-discovery']);
+assert.ok(discoveryInitialSourceRows().some((source) => source.id === 'discovery-social'));
+
+const discoverySources = JSON.parse(readFileSync(new URL('../../config/discovery-sources.json', import.meta.url), 'utf8'));
+assert.ok(discoverySources.reddit.subreddits.includes('wallstreetbets'));
+assert.ok(discoverySources.reddit.subreddits.includes('valueinvesting'));
+assert.ok(discoverySources.x.searchQueries.length >= 1);
+assert.ok(discoverySources.extraction.excludeTickers.includes('YOLO'));
+assert.equal(typeof discoverySources.requestPacingMs, 'number');
+
+const scanFixtureItems = [
+  { platform: 'Reddit', subreddit: 'r/stocks', title: '$ABCD is severely undervalued', text: 'DD inside: $ABCD trades below net cash', author: 'a1', score: 50, numComments: 10, likes: 50, url: 'https://reddit.com/1' },
+  { platform: 'Reddit', subreddit: 'r/valueinvesting', title: 'ABCD deep dive', text: 'thesis on $ABCD balance sheet', author: 'a2', score: 30, numComments: 5, likes: 30, url: 'https://reddit.com/2' },
+  { platform: 'X (Twitter)', subreddit: '', title: '@t1', text: '$ABCD and $WXYZ both interesting here', author: 't1', score: null, numComments: 2, likes: 20, url: 'https://x.com/3' },
+  { platform: 'Reddit', subreddit: 'r/wallstreetbets', title: '$YOLO $DD to the moon', text: '', author: 'a3', score: 500, numComments: 100, likes: 500, url: 'https://reddit.com/4' }
+];
+const extractionConfig = {
+  cashtagPattern: '\\$[A-Z]{1,5}\\b',
+  excludeTickers: ['YOLO', 'DD'],
+  minMentionsForCandidate: 2,
+  maxCandidatesPerScan: 10
+};
+const tickerMentions = extractTickerMentions(scanFixtureItems, extractionConfig);
+const abcdMention = tickerMentions.find((mention) => mention.ticker === 'ABCD');
+assert.equal(abcdMention.mentionCount, 3);
+assert.equal(abcdMention.distinctAuthors, 3);
+assert.equal(abcdMention.totalEngagement, 100);
+assert.ok(abcdMention.subreddits.includes('r/stocks'));
+assert.ok(abcdMention.subreddits.includes('r/valueinvesting'));
+assert.ok(abcdMention.examplePosts.length >= 1);
+assert.ok(abcdMention.examplePosts.length <= 3);
+assert.ok(!tickerMentions.some((mention) => mention.ticker === 'YOLO'));
+assert.ok(!tickerMentions.some((mention) => mention.ticker === 'DD'));
+assert.equal(tickerMentions.find((mention) => mention.ticker === 'WXYZ').mentionCount, 1);
+
+const rankedCandidates = rankDiscoveryCandidates(tickerMentions, extractionConfig);
+assert.deepEqual(rankedCandidates.map((mention) => mention.ticker), ['ABCD']);
+
+const discoveryScanMd = renderDiscoveryScanMarkdown({
+  date: '2026-07-05',
+  candidates: rankedCandidates,
+  itemCount: scanFixtureItems.length,
+  sourcesUsed: [{ source: 'Reddit search', notes: 'ok' }],
+  skippedSources: [{ source: 'twitterapi.io', reason: 'no key' }],
+  failures: []
+});
+assert.ok(discoveryScanMd.includes('ABCD'));
+assert.ok(discoveryScanMd.includes('Tier 3A'));
+assert.ok(discoveryScanMd.includes('## Skipped sources'));
+
+const watchlistFixture = { tickers: [{ ticker: 'AAA', company: 'A Co', enabled: true, notes: 'existing' }] };
+const watchlistWithNew = upsertWatchlistEntry(watchlistFixture, { ticker: 'BBBB', company: 'B Co', notes: 'discovery: 2026-07-05; mechanism: coverage_neglect' });
+assert.equal(watchlistWithNew.tickers.length, 2);
+assert.equal(watchlistWithNew.tickers[1].ticker, 'BBBB');
+assert.equal(watchlistWithNew.tickers[1].enabled, true);
+const watchlistWithDupe = upsertWatchlistEntry(watchlistWithNew, { ticker: 'bbbb', company: 'B Co', notes: 'second note' });
+assert.equal(watchlistWithDupe.tickers.length, 2);
+assert.ok(watchlistWithDupe.tickers[1].notes.includes('discovery: 2026-07-05'));
+assert.ok(watchlistWithDupe.tickers[1].notes.includes('second note'));
+assert.equal(watchlistWithDupe.tickers[0].ticker, 'AAA');
+assert.equal(watchlistFixture.tickers.length, 1);
+
+// Discovery-scope run audit: discovery source rows, no ticker rows, discovery brief target.
+const discoveryMetadata = createInitialDiscoveryRunMetadata({ runDate: '2026-07-05' });
+assert.equal(discoveryMetadata.scope, 'discovery');
+assert.equal(discoveryMetadata.briefFile, 'discovery-brief.md');
+assert.ok(discoveryMetadata.toolVersions.collectionToolRegistry);
+const discoveryInventory = renderSourceInventory({ ...discoveryMetadata, toolRuns: [] });
+assert.ok(discoveryInventory.includes('DISCOVERY'));
+assert.ok(discoveryInventory.includes('discovery/data/raw/social/'));
+assert.ok(!discoveryInventory.includes('stocks/'));
+
+// Discovery run scaffolder: templates, metadata scope, and -02 rerun suffix.
+const tempDiscoveryRoot = mkdtempSync(path.join(tmpdir(), 'stock-discovery-run-'));
+try {
+  const createDiscoveryArgs = [new URL('../create-discovery-run.mjs', import.meta.url).pathname, '--date', '2026-01-03'];
+  const createDiscovery = spawnSync(process.execPath, createDiscoveryArgs, { cwd: tempDiscoveryRoot, encoding: 'utf8' });
+  assert.equal(createDiscovery.status, 0, createDiscovery.stderr || createDiscovery.stdout);
+  const discoveryRunDir = path.join(tempDiscoveryRoot, 'discovery', 'runs', '2026-01-03');
+  const discoveryCandidates = JSON.parse(readFileSync(path.join(discoveryRunDir, 'candidates.json'), 'utf8'));
+  assert.equal(discoveryCandidates.scanDate, '2026-01-03');
+  assert.deepEqual(discoveryCandidates.candidates, []);
+  const discoveryTriage = readFileSync(path.join(discoveryRunDir, 'discovery-triage.md'), 'utf8');
+  assert.ok(discoveryTriage.includes('## Candidate tickers'));
+  assert.ok(discoveryTriage.includes('## Noise / pump filter'));
+  assert.ok(discoveryTriage.includes('## Regret log'));
+  const discoveryBriefText = readFileSync(path.join(discoveryRunDir, 'discovery-brief.md'), 'utf8');
+  assert.ok(discoveryBriefText.includes('## Collection and Tooling Notes'));
+  const discoveryRunMeta = JSON.parse(readFileSync(path.join(discoveryRunDir, 'run-metadata.json'), 'utf8'));
+  assert.equal(discoveryRunMeta.scope, 'discovery');
+  const rerunDiscovery = spawnSync(process.execPath, createDiscoveryArgs, { cwd: tempDiscoveryRoot, encoding: 'utf8' });
+  assert.equal(rerunDiscovery.status, 0, rerunDiscovery.stderr || rerunDiscovery.stdout);
+  assert.ok(existsSync(path.join(tempDiscoveryRoot, 'discovery', 'runs', '2026-01-03-02')));
+} finally {
+  rmSync(tempDiscoveryRoot, { recursive: true, force: true });
+}
+
+const triageSkill = readFileSync(new URL('../../.agents/skills/social-discovery-triage/SKILL.md', import.meta.url), 'utf8');
+assert.ok(triageSkill.includes('## Procedure'));
+assert.ok(triageSkill.toLowerCase().includes('mispricing'));
+assert.ok(triageSkill.toLowerCase().includes('pump'));
+const verifySkill = readFileSync(new URL('../../.agents/skills/community-claim-verification/SKILL.md', import.meta.url), 'utf8');
+assert.ok(verifySkill.includes('## Procedure'));
+assert.ok(verifySkill.toLowerCase().includes('adjacent'));
+assert.ok(verifySkill.toLowerCase().includes('load_bearing') || verifySkill.toLowerCase().includes('load-bearing'));
 
 // --- dedupeByUrl keeps first occurrence and drops later duplicates ---
 const dedupedItems = dedupeByUrl([

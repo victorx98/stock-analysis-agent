@@ -1,0 +1,20 @@
+{
+  "reddit": {
+    "subreddits": ["wallstreetbets", "stocks", "valueinvesting", "pennystocks"],
+    "listing": "hot",
+    "postsPerSubreddit": 25,
+    "minScore": 25,
+    "note": "minScore is a mechanical noise floor on post score before extraction."
+  },
+  "x": {
+    "searchQueries": ["undervalued stock", "deep value stock", "stocks to buy DD"],
+    "maxPostsPerQuery": 20
+  },
+  "extraction": {
+    "cashtagPattern": "\\$[A-Z]{1,5}\\b",
+    "excludeTickers": ["USD", "CEO", "DD", "YOLO", "FDA", "AI", "EPS", "ETF", "IMO", "WSB", "ATH", "PT", "CPI", "GDP", "SEC", "IPO", "ATM", "EOD", "OTM", "ITM", "FOMO", "TLDR", "US", "UK", "EU", "IRS", "API", "LLC", "RSI"],
+    "minMentionsForCandidate": 3,
+    "maxCandidatesPerScan": 10
+  },
+  "requestPacingMs": 1500
+}

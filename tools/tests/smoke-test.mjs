@@ -51,6 +51,59 @@ assert.ok(signalPolicy.edgePolicy.hypothesisStatuses.includes('disproved'));
 assert.ok(signalPolicy.edgePolicy.edgeStatusLabels.includes('unverified_leads'));
 assert.ok(signalPolicy.edgePolicy.signalInfluenceLabels.includes('signal_driver'));
 
+// --- Stage 2 policy layer: venturesome track, macro context, discovery policy ---
+assert.deepEqual(signalPolicy.riskTracks, ['standard', 'venturesome']);
+assert.equal(signalPolicy.venturesomePolicy.qualification.minEdgeStatus, 'partly_verified');
+assert.equal(signalPolicy.venturesomePolicy.qualification.minAsymmetryRatio, 3.0);
+assert.equal(signalPolicy.venturesomePolicy.qualification.directionMustRestOnVerifiedSubset, true);
+assert.equal(signalPolicy.venturesomePolicy.qualification.mustNameMispricingMechanism, true);
+assert.equal(signalPolicy.venturesomePolicy.qualification.mustPassRedTeam, true);
+assert.deepEqual(signalPolicy.venturesomePolicy.constraints.allowedSignals, ['buy_watch', 'sell_watch', 'hold_neutral', 'insufficient_evidence']);
+assert.equal(signalPolicy.venturesomePolicy.constraints.maxConfidence, 'medium');
+assert.equal(signalPolicy.venturesomePolicy.constraints.killTriggersRequireDates, true);
+assert.equal(signalPolicy.venturesomePolicy.constraints.firstKillCheckpointMaxDays, 90);
+assert.equal(signalPolicy.venturesomePolicy.constraints.maxConcurrentVenturesome, 5);
+assert.ok(signalPolicy.venturesomePolicy.redTeam.verdicts.includes('thesis_survives'));
+assert.ok(signalPolicy.venturesomePolicy.redTeam.verdicts.includes('thesis_killed'));
+assert.equal(signalPolicy.venturesomePolicy.redTeam.artifact, 'red-team.md');
+assert.equal(signalPolicy.macroContextPolicy.staleAfterDays, 45);
+assert.equal(signalPolicy.macroContextPolicy.exposureMaterialityPct, 15);
+assert.ok(signalPolicy.macroContextPolicy.channelStates.includes('elevated'));
+// The existing edge gates must remain verbatim — the venturesome track never weakens them.
+assert.equal(signalPolicy.edgePolicy.gates.tier3AloneMaxInfluence, 'watch_item');
+
+const discoveryPolicy = JSON.parse(readFileSync(new URL('../../config/discovery-policy.json', import.meta.url), 'utf8'));
+assert.equal(discoveryPolicy.universeFloor.minMarketCapUsd, 100000000);
+assert.equal(discoveryPolicy.universeFloor.minAvgDailyDollarVolumeUsd, 1000000);
+assert.equal(discoveryPolicy.universeFloor.usListedOnly, true);
+assert.equal(discoveryPolicy.substanceGate.minCheckableClaims, 2);
+assert.equal(discoveryPolicy.substanceGate.minIndependentAuthors, 2);
+assert.equal(discoveryPolicy.promotion.maxPerCycle, 3);
+assert.equal(discoveryPolicy.promotion.minScore, 6);
+assert.equal(discoveryPolicy.promotion.requiresMechanism, true);
+assert.ok(discoveryPolicy.mispricingMechanisms.includes('forced_selling'));
+assert.ok(discoveryPolicy.mispricingMechanisms.includes('coverage_neglect'));
+assert.ok(discoveryPolicy.mispricingMechanisms.includes('information_latency'));
+assert.equal(discoveryPolicy.maxConcurrentVenturesomeTickers, 5);
+assert.equal(discoveryPolicy.pumpSuspectPattern.requiresNoTier12Event, true);
+
+const rules10 = readFileSync(new URL('../../rules/10-discovery-and-venturesome-track.md', import.meta.url), 'utf8');
+assert.ok(rules10.includes('## Venturesome qualification gates'));
+assert.ok(rules10.includes('## Overlooked-fact hunting map'));
+assert.ok(rules10.includes('## Prohibitions'));
+assert.ok(rules10.includes('## Self-correction'));
+assert.ok(rules10.includes('bound to its current best evidence, not to its origin'));
+
+const rules11 = readFileSync(new URL('../../rules/11-macro-geo-context.md', import.meta.url), 'utf8');
+assert.ok(rules11.includes('## Macro regime brief'));
+assert.ok(rules11.includes('## Per-ticker application'));
+assert.ok(rules11.includes('transmission channel'));
+
+const redTeamSkill = readFileSync(new URL('../../.agents/skills/thesis-red-team/SKILL.md', import.meta.url), 'utf8');
+assert.ok(redTeamSkill.includes('## Procedure'));
+assert.ok(redTeamSkill.includes('thesis_survives'));
+assert.ok(redTeamSkill.toLowerCase().includes('circular sourcing'));
+
 assert.equal(getTool('fetch-sec').name, 'SEC filings collector');
 assert.deepEqual(collectionSteps().map((tool) => tool.id), ['fetch-sec', 'fetch-company-info', 'fetch-news', 'fetch-social-leads', 'fetch-market']);
 assert.equal(getTool('fetch-company-info').name, 'Company info collector');

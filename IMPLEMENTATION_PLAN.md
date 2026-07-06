@@ -12,7 +12,7 @@ Full approved plan: `/home/victor/.claude/plans/review-current-harness-framework
 **Goal**: rules/10 (venturesome track + hunting map), rules/11 (macro/geo), signal-policy.json additive keys, discovery-policy.json, thesis-red-team skill; AGENTS.md + rules 03/06/07 pointers.
 **Success Criteria**: Docs internally consistent; existing gates unchanged (edgePolicy verbatim); smoke-test schema asserts pass.
 **Tests**: signal-policy JSON schema asserts (riskTracks, venturesomePolicy, macroContextPolicy); discovery-policy schema asserts.
-**Status**: Not Started
+**Status**: Complete
 
 ## Stage 3: Discovery funnel
 **Goal**: `npm run discovery` → audited discovery/runs/<DATE>/ scan + triage scaffolds; social-discovery-triage + community-claim-verification skills; watchlist promotion tooling.

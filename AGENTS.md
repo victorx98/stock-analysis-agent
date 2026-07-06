@@ -18,6 +18,9 @@ Write for a smart reader without a finance background. Be direct about the money
 - `stocks/<TICKER>/`: persistent storage for one company.
 - `stocks/<TICKER>/summary.html`: latest visual research summary and next-run watchlist.
 - `stocks/<TICKER>/runs/YYYY-MM-DD/`: artifacts generated for a specific run.
+- `discovery/runs/YYYY-MM-DD/`: market-wide social discovery scans, triage, and candidate dossiers (gitignored data).
+- `macro/`: shared macro/geopolitical snapshots and the monthly macro regime brief (gitignored data).
+- `scorecard/`: append-only calls ledger and realized-performance roll-up (gitignored data).
 
 ## Required rule loading
 
@@ -29,10 +32,12 @@ Before doing any stock analysis, read these files in order:
 4. `rules/03-sec-filings-analysis.md`
 5. `rules/04-news-and-catalyst-analysis.md`
 6. `rules/05-market-trend-analysis.md`
-7. `rules/08-valuation-and-leadership.md`
-8. `rules/09-prior-thesis-review.md`
-9. `rules/06-signal-methodology.md`
-10. `rules/07-output-standards.md`
+7. `rules/11-macro-geo-context.md`
+8. `rules/08-valuation-and-leadership.md`
+9. `rules/09-prior-thesis-review.md`
+10. `rules/10-discovery-and-venturesome-track.md`
+11. `rules/06-signal-methodology.md`
+12. `rules/07-output-standards.md`
 
 Use relevant skills from `.agents/skills/` when the task matches their descriptions.
 
@@ -81,6 +86,8 @@ A signal is not a trade order. It is a research classification. Use only these s
 - `strong_sell_watch`
 - `insufficient_evidence`
 
+Every signal also carries a `riskTrack` (`standard` or `venturesome`). The venturesome track surfaces high-asymmetry, partly-verified ideas earlier under added controls — qualification gates, a confidence cap, dated kill-triggers, and a mandatory red-team pass — defined in `rules/10-discovery-and-venturesome-track.md`. It never relaxes source tiers or evidence gates.
+
 Every signal must include:
 
 - time horizon
@@ -113,6 +120,7 @@ Each `stocks/<TICKER>/runs/<RUN_DATE>/` folder should contain:
 - `signal.json`
 - `decision-brief.md`
 - `watchlist-next-run.md`
+- `red-team.md` (required only for venturesome-track calls, strong signals, or signal-driving edges; see `rules/10-discovery-and-venturesome-track.md`)
 
 For any market-wide, sector-wide, thematic, or other non-single-ticker HTML report under `reports/`, the top-level report must be a navigable summary page. For each section whose conclusion depends on collected sources, computed data, searched material, or other artifacts, create a linked section-detail HTML page under a report-specific subdirectory. The detail page must show the material used, source tier or artifact origin, how it supports the section conclusion, what would change the conclusion, and any material missing inputs. Link each detail page directly from its corresponding section in the top-level report.
 
@@ -143,3 +151,5 @@ A stock analysis run is complete only when:
 10. Technical trend metrics were computed or marked unavailable.
 11. The final signal includes contrary evidence, invalidation triggers, and edge-gating status.
 12. `stocks/<TICKER>/summary.html` is updated with what to watch next, a historical trend summary, a reflection on prior calls, the edge-lab summary, canonical summary styling, and an end-of-report source appendix listing inspected news links, SEC filing names or local files, company materials, data files, and other material sources.
+13. Macro and geographic exposure was assessed against the current macro brief per `rules/11-macro-geo-context.md`, or its absence was explicitly documented.
+14. If the signal is venturesome-track, strong, or driven by an edge hypothesis: the red-team pass ran, its verdict is recorded in `red-team.md`, and every kill-trigger carries a check-by date and default action.

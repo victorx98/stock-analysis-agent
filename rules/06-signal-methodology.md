@@ -42,6 +42,10 @@ Use a directional signal when evidence supports a clear risk/reward skew:
 
 Do not force bullishness. Aggressive means decisive and opportunity-seeking, not reckless or unsupported.
 
+## Risk track
+
+Every signal carries a `riskTrack`: `standard` (default) or `venturesome`. The venturesome track, defined in `rules/10-discovery-and-venturesome-track.md`, adds qualification gates and constraints ON TOP OF this rule — it never replaces the minimum evidence rules, the edge gates, or the source tiers. Its purpose is timing: acting decisively on a partly-verified, high-asymmetry idea with explicit kill-triggers instead of waiting for full verification. Strong labels are excluded on the venturesome track and confidence is capped at `medium`.
+
 ## Edge-gated signal influence
 
 Unconventional ideas can improve the research edge only when handled through gates:

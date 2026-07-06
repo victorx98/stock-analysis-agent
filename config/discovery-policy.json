@@ -1,0 +1,42 @@
+{
+  "cadence": "weekly, aligned with run-profile runCadence; also run after unusual market-wide moves",
+  "universeFloor": {
+    "minMarketCapUsd": 100000000,
+    "minAvgDailyDollarVolumeUsd": 1000000,
+    "usListedOnly": true,
+    "note": "Names below the floor are recorded in the triage log and dropped; pump risk concentrates there and exits are hardest."
+  },
+  "trendingThreshold": {
+    "velocityMultiple": 3,
+    "minSubstantivePosts": 10,
+    "note": "Mention velocity = last-7-day mentions vs trailing 28-day weekly average."
+  },
+  "pumpSuspectPattern": {
+    "maxMarketCapUsd": 300000000,
+    "maxFloatShares": 50000000,
+    "priceMovePct5d": 25,
+    "velocityMultiple": 5,
+    "requiresNoTier12Event": true,
+    "note": "Hard exclusion requires the CONJUNCTION of all conditions; small alone never excludes."
+  },
+  "substanceGate": {
+    "minCheckableClaims": 2,
+    "minIndependentAuthors": 2,
+    "note": "A checkable claim references a document, number, contract, named counterparty, product, or dataset. Price talk counts zero."
+  },
+  "promotion": {
+    "maxPerCycle": 3,
+    "minScore": 6,
+    "requiresMechanism": true,
+    "note": "Score is the 5-factor 0-10 triage score; promotions auto-append to config/watchlist.json with a provenance note."
+  },
+  "mispricingMechanisms": [
+    "forced_selling",
+    "coverage_neglect",
+    "complexity_discount",
+    "narrative_overhang",
+    "information_latency",
+    "positioning"
+  ],
+  "maxConcurrentVenturesomeTickers": 5
+}

@@ -24,6 +24,8 @@ After the standard filing review, run a second pass asking what a normal summary
 
 Any such idea belongs in `edge-lab.md` until verified or disproved.
 
+For hunting locations beyond SEC documents (regulatory dockets, government contract databases, patents, counterparty filings, short interest, and more), use the overlooked-fact hunting map in `rules/10-discovery-and-venturesome-track.md`.
+
 ## What to extract
 
 For each material filing:

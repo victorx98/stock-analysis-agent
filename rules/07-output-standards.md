@@ -26,6 +26,8 @@ Every `decision-brief.md` must use this structure:
 
 ## Prior thesis review
 
+## Red-team summary
+
 ## Collection and Tooling Notes
 
 ## Evidence table
@@ -61,6 +63,8 @@ Every `decision-brief.md` must use this structure:
 
 ## Research-only disclaimer
 ```
+
+The "Red-team summary" section is required only when a red-team pass ran (venturesome-track calls, strong signals, or signal-driving edges — see `rules/10-discovery-and-venturesome-track.md`). It must state the verdict from `red-team.md` and accept or rebut each red-team finding with evidence. Omit the section header entirely for runs where no red-team pass was required.
 
 The "CEO and leadership takeaways" section must briefly answer:
 
@@ -179,6 +183,8 @@ Every `signal.json` must include:
   "ticker": "AAPL",
   "runDate": "2026-05-09",
   "signal": "hold_neutral",
+  "riskTrack": "standard",
+  "ideaOrigin": "watchlist",
   "targetPrice": "",
   "targetTimeRange": "",
   "timeHorizon": "6-12 months",
@@ -253,6 +259,7 @@ Every `signal.json` must include:
     "signalInfluence": "none",
     "contrarianTheses": []
   },
+  "venturesome": null,
   "nextEvidenceNeeded": [],
   "supportingEvidence": [],
   "contraryEvidence": [],
@@ -262,3 +269,23 @@ Every `signal.json` must include:
   "plainEnglishDefinitions": {}
 }
 ```
+
+Field notes for the risk-track additions:
+
+- `riskTrack`: `"standard"` or `"venturesome"`. Older `signal.json` files without the field mean `standard`.
+- `ideaOrigin`: where the idea entered the pipeline — `"watchlist"`, `"discovery_social"`, or `"thematic_report"`. The scorecard compares sourcing channels by this field.
+- `venturesome`: `null` on the standard track. On the venturesome track, an object:
+
+```json
+{
+  "asymmetryRatio": 3.5,
+  "mechanism": "coverage_neglect",
+  "killTriggers": [
+    { "trigger": "", "checkBy": "YYYY-MM-DD", "defaultAction": "drop_to_monitor" }
+  ],
+  "redTeamVerdict": "thesis_survives",
+  "riskBudgetNote": ""
+}
+```
+
+Every entry in a venturesome signal's `invalidationTriggers` must correspond to a dated kill-trigger here (see `rules/10-discovery-and-venturesome-track.md`).

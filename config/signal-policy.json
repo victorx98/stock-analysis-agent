@@ -152,6 +152,79 @@
       "contrarianTheses"
     ]
   },
+  "riskTracks": [
+    "standard",
+    "venturesome"
+  ],
+  "venturesomePolicy": {
+    "purpose": "Let a high-asymmetry, partly-verified idea surface as an explicit research call earlier than the standard track, under added controls. Never relaxes source tiers or edgePolicy gates. See rules/10-discovery-and-venturesome-track.md.",
+    "qualification": {
+      "minEdgeStatus": "partly_verified",
+      "directionMustRestOnVerifiedSubset": true,
+      "minAsymmetryRatio": 3.0,
+      "asymmetryBasis": "Bull-case upside vs bear-case downside from valuation-analysis.md ranges; downside bounded by verified facts (net cash, hard assets, contracted backlog).",
+      "mustNameMispricingMechanism": true,
+      "mustMeetMinimumEvidenceRules": true,
+      "mustPassRedTeam": true
+    },
+    "constraints": {
+      "allowedSignals": [
+        "buy_watch",
+        "sell_watch",
+        "hold_neutral",
+        "insufficient_evidence"
+      ],
+      "maxConfidence": "medium",
+      "mediumConfidenceRequiresOneVerifiedEdgeClaim": true,
+      "killTriggersRequireDates": true,
+      "killTriggerDefaultActions": [
+        "downgrade",
+        "drop_to_monitor",
+        "close_thesis"
+      ],
+      "firstKillCheckpointMaxDays": 90,
+      "riskBudgetNoteRequired": true,
+      "maxConcurrentVenturesome": 5
+    },
+    "redTeam": {
+      "artifact": "red-team.md",
+      "skill": "thesis-red-team",
+      "requiredWhen": [
+        "riskTrack=venturesome",
+        "signal in [strong_buy_watch, strong_sell_watch]",
+        "any edge signalInfluence=signal_driver"
+      ],
+      "verdicts": [
+        "thesis_survives",
+        "downgrade_required",
+        "thesis_killed"
+      ],
+      "minNewContraryItemsOrDocumentedSearch": 3
+    },
+    "selfCorrection": {
+      "tightenWhenHitRateBelow": 0.3,
+      "widenWhenHitRateAbove": 0.6,
+      "widenRequiresKillTriggerCompliance": 0.9,
+      "rollingWindowCalls": 10
+    }
+  },
+  "macroContextPolicy": {
+    "briefArtifact": "macro/macro-brief-YYYY-MM.md",
+    "staleAfterDays": 45,
+    "discountRateFloor": "10y_treasury_plus_400bps",
+    "exposureMaterialityPct": 15,
+    "exposureSizeBands": [
+      "small <5%",
+      "medium 5-15%",
+      "large >15%"
+    ],
+    "channelStates": [
+      "dormant",
+      "active",
+      "elevated"
+    ],
+    "hardGate": "If a channel is elevated and company exposure exceeds exposureMaterialityPct, the bear case, risk-register.md, and invalidationTriggers must incorporate it. See rules/11-macro-geo-context.md."
+  },
   "technicalTrendDefaults": {
     "shortSmaDays": 20,
     "mediumSmaDays": 50,

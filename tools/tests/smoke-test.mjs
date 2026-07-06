@@ -39,6 +39,10 @@ assert.ok(runProfile.standardRunArtifacts.includes('leadership-analysis.md'));
 assert.ok(runProfile.standardRunArtifacts.includes('insider-and-buybacks.md'));
 assert.ok(runProfile.standardRunArtifacts.includes('thesis-review.md'));
 assert.ok(runProfile.standardRunArtifacts.includes('edge-lab.md'));
+assert.ok(runProfile.standardRunArtifacts.includes('social-analysis.md'));
+assert.ok(runProfile.standardRunArtifacts.includes('macro-context.md'));
+assert.ok(runProfile.conditionalRunArtifacts.includes('red-team.md'));
+assert.equal(typeof runProfile.discoveryCadence, 'string');
 
 const signalPolicy = JSON.parse(readFileSync(new URL('../../config/signal-policy.json', import.meta.url), 'utf8'));
 assert.ok(signalPolicy.leadershipPolicy.requiredFields.includes('priorTrackRecord'));
@@ -751,6 +755,14 @@ assert.deepEqual(Object.keys(templateSignal.edgeAssessment), [
 assert.equal(templateSignal.edgeAssessment.edgeStatus, 'none_found');
 assert.equal(templateSignal.edgeAssessment.signalInfluence, 'none');
 assert.equal(templateSignal.priorThesisReview.accuracy, 'baseline_no_prior_call');
+assert.equal(templateSignal.riskTrack, 'standard');
+assert.equal(templateSignal.ideaOrigin, 'watchlist');
+assert.equal(templateSignal.socialSentiment.classification, 'insufficient_social_data');
+assert.equal(templateSignal.socialSentiment.signalInfluence, 'none');
+assert.deepEqual(templateSignal.socialSentiment.topCommunityClaims, []);
+assert.equal(templateSignal.macroContext.overlay, 'unknown');
+assert.deepEqual(templateSignal.macroContext.topExposures, []);
+assert.equal(templateSignal.venturesome, null);
 
 const templateBrief = readFileSync(new URL('../../stocks/_TEMPLATE/runs/YYYY-MM-DD/decision-brief.md', import.meta.url), 'utf8');
 assert.ok(templateBrief.includes('## Collection and Tooling Notes'));
@@ -758,9 +770,38 @@ assert.ok(templateBrief.includes('## Edge Lab Summary'));
 assert.ok(templateBrief.includes('## Source Appendix'));
 assert.ok(templateBrief.includes("CEO's main current-company goal"));
 assert.ok(templateBrief.includes('## Insider and buyback takeaways'));
+assert.ok(templateBrief.includes('## Community and social sentiment'));
+assert.ok(templateBrief.includes('## Macro and geopolitical context'));
+
+const templateSocial = readFileSync(new URL('../../stocks/_TEMPLATE/runs/YYYY-MM-DD/social-analysis.md', import.meta.url), 'utf8');
+assert.ok(templateSocial.includes('## Prevailing community narratives'));
+assert.ok(templateSocial.includes('## Claims worth verifying'));
+assert.ok(templateSocial.includes('## Pump / manipulation flags'));
+assert.ok(templateSocial.includes('insufficient_social_data'));
+assert.ok(templateSocial.includes('watch_item'));
+
+const templateMacroContext = readFileSync(new URL('../../stocks/_TEMPLATE/runs/YYYY-MM-DD/macro-context.md', import.meta.url), 'utf8');
+assert.ok(templateMacroContext.includes('## Macro snapshot'));
+assert.ok(templateMacroContext.includes('## Geopolitical exposures'));
+assert.ok(templateMacroContext.includes('transmission channel'));
+assert.ok(templateMacroContext.includes('risk-register.md'));
 
 const templateSummary = readFileSync(new URL('../../stocks/_TEMPLATE/summary.html', import.meta.url), 'utf8');
 assert.ok(templateSummary.includes('Source Appendix'));
+assert.ok(templateSummary.includes('Community &amp; Social Sentiment'));
+assert.ok(templateSummary.includes('Macro &amp; Geopolitical Context'));
+assert.ok(templateSummary.includes('lead-only'));
+
+const rules09 = readFileSync(new URL('../../rules/09-prior-thesis-review.md', import.meta.url), 'utf8');
+assert.ok(rules09.includes('calls-ledger'));
+assert.ok(rules09.toLowerCase().includes('venturesome'));
+assert.ok(rules09.toLowerCase().includes('kill-trigger'));
+
+const synthesisSkill = readFileSync(new URL('../../.agents/skills/investment-thesis-synthesis/SKILL.md', import.meta.url), 'utf8');
+assert.ok(synthesisSkill.includes('social-analysis.md'));
+assert.ok(synthesisSkill.includes('macro-context.md'));
+assert.ok(synthesisSkill.includes('thesis-red-team'));
+assert.ok(synthesisSkill.toLowerCase().includes('ledger'));
 
 const templateEdgeLab = readFileSync(new URL('../../stocks/_TEMPLATE/runs/YYYY-MM-DD/edge-lab.md', import.meta.url), 'utf8');
 assert.ok(templateEdgeLab.includes('## Consensus View'));
@@ -799,6 +840,18 @@ try {
   const generatedSignal = JSON.parse(readFileSync(path.join(generatedRunDir, 'signal.json'), 'utf8'));
   assert.ok(generatedEdgeLab.includes('## Top Edge Hypotheses'));
   assert.equal(generatedSignal.edgeAssessment.edgeStatus, 'none_found');
+  assert.equal(generatedSignal.riskTrack, 'standard');
+  assert.equal(generatedSignal.ideaOrigin, 'watchlist');
+  assert.equal(generatedSignal.socialSentiment.classification, 'insufficient_social_data');
+  assert.equal(generatedSignal.macroContext.overlay, 'unknown');
+  assert.equal(generatedSignal.venturesome, null);
+  const generatedSocial = readFileSync(path.join(generatedRunDir, 'social-analysis.md'), 'utf8');
+  assert.ok(generatedSocial.includes('## Prevailing community narratives'));
+  const generatedMacro = readFileSync(path.join(generatedRunDir, 'macro-context.md'), 'utf8');
+  assert.ok(generatedMacro.includes('## Geopolitical exposures'));
+  const generatedBrief = readFileSync(path.join(generatedRunDir, 'decision-brief.md'), 'utf8');
+  assert.ok(generatedBrief.includes('## Community and social sentiment'));
+  assert.ok(generatedBrief.includes('## Macro and geopolitical context'));
 } finally {
   rmSync(tempRepoRoot, { recursive: true, force: true });
 }

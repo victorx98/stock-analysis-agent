@@ -139,6 +139,8 @@ Each `stocks/<TICKER>/runs/<RUN_DATE>/` folder should contain:
 - `thesis-review.md`
 - `risk-register.md`
 - `edge-lab.md`
+- `social-analysis.md`
+- `macro-context.md`
 - `signal.json`
 - `decision-brief.md`
 - `watchlist-next-run.md`

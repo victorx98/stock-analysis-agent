@@ -1,5 +1,6 @@
 {
   "runCadence": "weekly or after material events",
+  "discoveryCadence": "weekly, aligned with runCadence",
   "timezone": "America/Los_Angeles",
   "standardRunArtifacts": [
     "run-metadata.json",
@@ -14,8 +15,13 @@
     "thesis-review.md",
     "risk-register.md",
     "edge-lab.md",
+    "social-analysis.md",
+    "macro-context.md",
     "signal.json",
     "decision-brief.md",
     "watchlist-next-run.md"
+  ],
+  "conditionalRunArtifacts": [
+    "red-team.md"
   ]
 }

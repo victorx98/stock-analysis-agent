@@ -2,6 +2,8 @@
   "ticker": "TICKER",
   "runDate": "YYYY-MM-DD",
   "signal": "insufficient_evidence",
+  "riskTrack": "standard",
+  "ideaOrigin": "watchlist",
   "timeHorizon": "6-12 months",
   "confidence": "low",
   "summary": "",
@@ -74,6 +76,22 @@
     "signalInfluence": "none",
     "contrarianTheses": []
   },
+  "socialSentiment": {
+    "classification": "insufficient_social_data",
+    "narrativeSummary": "",
+    "topCommunityClaims": [],
+    "pumpRiskFlags": [],
+    "signalInfluence": "none"
+  },
+  "macroContext": {
+    "briefDate": "",
+    "overlay": "unknown",
+    "regimeSummary": "",
+    "topExposures": [],
+    "scenarioWeightEffect": "",
+    "confidenceEffect": ""
+  },
+  "venturesome": null,
   "nextEvidenceNeeded": [],
   "supportingEvidence": [],
   "contraryEvidence": [],

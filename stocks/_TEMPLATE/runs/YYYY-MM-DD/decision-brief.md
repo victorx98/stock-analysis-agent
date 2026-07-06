@@ -46,6 +46,14 @@
 
 ## News and catalyst takeaways
 
+## Community and social sentiment
+
+- Sentiment classification: insufficient_social_data
+- Prevailing narratives: TBD
+- Claims carried to edge-lab: TBD
+- Pump/manipulation flags: TBD
+- Signal influence (max watch_item from social alone): none
+
 ## Valuation takeaways
 
 - Business type / lifecycle: TBD / TBD
@@ -70,6 +78,13 @@
 - Company stock buyback authorization/execution: TBD
 - Share-count effect: TBD
 - Thesis impact: unknown
+
+## Macro and geopolitical context
+
+- Brief date used: TBD
+- Macro overlay: unknown
+- Top exposures (channel, direction, size band): TBD
+- Scenario-weight / confidence effect: TBD
 
 ## Market trend takeaways
 

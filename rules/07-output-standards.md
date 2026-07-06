@@ -39,11 +39,15 @@ Every `decision-brief.md` must use this structure:
 
 ## News and catalyst takeaways
 
+## Community and social sentiment
+
 ## Valuation takeaways
 
 ## CEO and leadership takeaways
 
 ## Insider and buyback takeaways
+
+## Macro and geopolitical context
 
 ## Market trend takeaways
 
@@ -105,7 +109,9 @@ What Changed In The Latest Run
 Historical Trend And Prior Call Review
 Key Evidence
 Edge Lab: What Public Analysis May Miss
+Community & Social Sentiment
 Valuation: Is This Cheap Enough?
+Macro & Geopolitical Context
 CEO / Leadership Read
 Insider / Buyback Activity
 Key Risks
@@ -128,6 +134,10 @@ The "CEO / Leadership Read" section must include the CEO's prior-track-record le
 The "Insider / Buyback Activity" section must summarize recent management-team purchases/sales, buyback authorization and execution, share-count effect, and thesis impact.
 
 The "Edge Lab: What Public Analysis May Miss" section must summarize the consensus view, the strongest variant hypothesis, its verification status, disconfirming evidence, and whether it changed the signal, confidence, or watchlist.
+
+The "Community & Social Sentiment" section (and the matching decision-brief section) must show the sentiment classification, prevailing narratives, claims carried to the edge lab, pump/manipulation flags, and a visible "Tier 3A — lead-only, not decision-grade" caption. Social sentiment alone never exceeds `watch_item` signal influence (`rules/10-discovery-and-venturesome-track.md`).
+
+The "Macro & Geopolitical Context" section (and the matching decision-brief section) must show the macro overlay, the brief date used, and top exposures — each exposure naming its transmission channel and size band per `rules/11-macro-geo-context.md`. Macro context never upgrades a signal by itself.
 
 Write for a non-financial reader:
 
@@ -259,6 +269,21 @@ Every `signal.json` must include:
     "signalInfluence": "none",
     "contrarianTheses": []
   },
+  "socialSentiment": {
+    "classification": "insufficient_social_data",
+    "narrativeSummary": "",
+    "topCommunityClaims": [],
+    "pumpRiskFlags": [],
+    "signalInfluence": "none"
+  },
+  "macroContext": {
+    "briefDate": "",
+    "overlay": "unknown",
+    "regimeSummary": "",
+    "topExposures": [],
+    "scenarioWeightEffect": "",
+    "confidenceEffect": ""
+  },
   "venturesome": null,
   "nextEvidenceNeeded": [],
   "supportingEvidence": [],
@@ -272,6 +297,8 @@ Every `signal.json` must include:
 
 Field notes for the risk-track additions:
 
+- `socialSentiment.classification`: one of `strongly_bullish`, `bullish`, `mixed`, `bearish`, `strongly_bearish`, `insufficient_social_data`. `socialSentiment.signalInfluence` is capped at `watch_item` when social is the only support.
+- `macroContext.overlay`: one of `tailwind`, `headwind`, `neutral`, `mixed`, `unknown`. `topExposures` entries name channel, direction, and size band.
 - `riskTrack`: `"standard"` or `"venturesome"`. Older `signal.json` files without the field mean `standard`.
 - `ideaOrigin`: where the idea entered the pipeline — `"watchlist"`, `"discovery_social"`, or `"thematic_report"`. The scorecard compares sourcing channels by this field.
 - `venturesome`: `null` on the standard track. On the venturesome track, an object:

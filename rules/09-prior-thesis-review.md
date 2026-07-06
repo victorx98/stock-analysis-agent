@@ -75,3 +75,29 @@ The new `summary.html` must include a visible historical trend and prior-call re
 - edge hypotheses that proved useful, failed, or remain watch items
 
 Use a table where possible. If there is enough data, include a simple static trend visualization or scorecard. Keep it plain-English and avoid implying precision that the data does not support.
+
+## Venturesome and discovery call scoring
+
+Venturesome-track calls (`rules/10-discovery-and-venturesome-track.md`) get extra review items on top of the standard accuracy label:
+
+- Did every kill-trigger get checked by its `checkBy` date, and did the default action execute when a date passed unconfirmed? (Kill-trigger compliance is tracked in the scorecard roll-up.)
+- Was the bear-case bound honest — did realized downside stay within the verified-fact floor claimed at call time?
+- Did the named mispricing mechanism actually play out, partially play out, or prove imaginary?
+- Did the red-team verdict match the outcome (a `thesis_survives` that promptly died is a red-team lesson, not just a call lesson)?
+
+## Calls ledger
+
+Every directional signal (both tracks) appends a row to `scorecard/calls-ledger.json` at synthesis time (create the file with `{ "calls": [] }` if missing; the directory is gitignored like `stocks/*/`). Row schema:
+
+```json
+{
+  "ticker": "", "runDate": "", "signal": "", "riskTrack": "standard",
+  "ideaOrigin": "watchlist", "confidence": "low",
+  "priceAtCall": null, "targetPrice": "", "targetTimeRange": "", "horizonEndDate": "",
+  "asymmetryRatioClaimed": null, "mechanism": "",
+  "killTriggers": [{ "trigger": "", "checkBy": "", "defaultAction": "", "fired": null }],
+  "status": "open", "priceAtReview": null, "accuracyLabel": "", "mechanismPlayedOut": ""
+}
+```
+
+`status`: `open` → `confirmed` / `killed` / `expired`. Later runs fill the outcome fields during prior-thesis review; horizon-end scoring is mandatory even if the ticker left the watchlist (price data via `npm run fetch:market`). A monthly `scorecard/scorecard.md` roll-up summarizes hit rates by risk track, `ideaOrigin`, mechanism, and confidence; kill-trigger compliance; realized payoff vs claimed asymmetry; and a pump-filter precision spot-check (did `pump_suspect` names indeed collapse?). The venturesome self-correction rule in `rules/10` consumes these numbers.

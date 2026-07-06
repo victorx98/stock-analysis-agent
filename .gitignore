@@ -3,6 +3,7 @@ node_modules/
 .DS_Store
 *.swp
 index-data.js
+.cache/
 
 # Keep framework files such as rules, skills, tools, config, and templates.
 # Do not track company-specific stock analysis artifacts.

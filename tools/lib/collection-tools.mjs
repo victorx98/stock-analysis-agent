@@ -1,4 +1,4 @@
-export const COLLECTION_TOOL_REGISTRY_VERSION = '4';
+export const COLLECTION_TOOL_REGISTRY_VERSION = '5';
 
 export const COLLECTION_TOOLS = [
   {
@@ -77,7 +77,7 @@ export const COLLECTION_TOOLS = [
     required: false,
     command: ['node', 'tools/fetch-social-leads.mjs'],
     npmCommand: 'npm run fetch:social -- --ticker {ticker}',
-    description: 'Collects community views and trending stock leads from Reddit and X/Twitter.',
+    description: 'Collects community views and trending stock leads from Reddit and X/Twitter via provider chains (Reddit OAuth/TikHub/legacy JSON; twitterapi.io/TikHub/Google CSE).',
     sourceTemplates: [
       {
         id: 'social-leads',
@@ -86,7 +86,7 @@ export const COLLECTION_TOOLS = [
         tier: '3A',
         pathOrUrl: 'stocks/{ticker}/data/raw/social/',
         status: 'pending collection',
-        notes: 'Reddit search JSON and Google CSE Twitter indexes.'
+        notes: 'Reddit via OAuth Data API (TikHub/legacy JSON fallback); X via twitterapi.io (TikHub/Google CSE fallback). Per-item provenance recorded as collectedVia/dataQuality.'
       }
     ]
   },

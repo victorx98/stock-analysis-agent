@@ -7,9 +7,14 @@ import path from 'node:path';
 import { collectionSteps, getTool, initialSourceRows } from '../lib/collection-tools.mjs';
 import { summarizeCompanyInfo } from '../lib/company-info.mjs';
 import { parseEnv } from '../lib/env.mjs';
+import { cacheKey, cachedFetchJson, readCachedJson, writeCachedJson } from '../lib/fetch-cache.mjs';
 import { computeTrendMetrics } from '../lib/market.mjs';
+import { normalizeRedditPost } from '../lib/reddit.mjs';
 import { createInitialRunMetadata, initializeRunAudit, renderSourceInventory } from '../lib/run-audit.mjs';
 import { summarizeRecentFilings } from '../lib/sec.mjs';
+import { dedupeByUrl, fetchRedditPostsWithSource, fetchXPostsWithSource, renderSocialLeadsMarkdown } from '../lib/social.mjs';
+import { fetchTikHubRedditPosts, fetchTikHubXPosts, resetTikHubBudget } from '../lib/tikhub.mjs';
+import { fetchTwitterApiPosts, resetTwitterApiBudget, twitterApiRequestsUsed } from '../lib/twitterapi.mjs';
 
 const prices = Array.from({ length: 260 }, (_, index) => ({
   date: `2026-01-${String((index % 28) + 1).padStart(2, '0')}`,
@@ -59,6 +64,362 @@ assert.deepEqual(parseEnv('FOO=bar\nQUOTED="baz qux"\nexport SKIP_COMMENT=value 
   QUOTED: 'baz qux',
   SKIP_COMMENT: 'value'
 });
+
+// --- fetch-cache: deterministic keys, round-trip, TTL expiry, injected fetcher ---
+const cacheDir = mkdtempSync(path.join(tmpdir(), 'stock-fetch-cache-'));
+try {
+  const keyA = cacheKey('https://example.com/a?x=1');
+  assert.equal(keyA, cacheKey('https://example.com/a?x=1'));
+  assert.notEqual(keyA, cacheKey('https://example.com/a?x=2'));
+  assert.notEqual(keyA, cacheKey('https://example.com/a?x=1', 'different-extra'));
+  assert.match(keyA, /^[a-f0-9]{64}$/);
+
+  await writeCachedJson(keyA, { hello: 'world' }, { dir: cacheDir });
+  const cacheHit = await readCachedJson(keyA, 60_000, { dir: cacheDir });
+  assert.deepEqual(cacheHit.data, { hello: 'world' });
+  assert.ok(cacheHit.fetchedAt);
+  assert.equal(await readCachedJson(keyA, -1, { dir: cacheDir }), null);
+  assert.equal(await readCachedJson('0'.repeat(64), 60_000, { dir: cacheDir }), null);
+
+  let cacheFetchCalls = 0;
+  const countingFetcher = async () => {
+    cacheFetchCalls += 1;
+    return { ok: true, status: 200, json: async () => ({ n: cacheFetchCalls }) };
+  };
+  const firstFetch = await cachedFetchJson('https://example.com/cached', { ttlMs: 60_000, fetcher: countingFetcher, dir: cacheDir });
+  assert.equal(firstFetch.data.n, 1);
+  assert.equal(firstFetch.fromCache, false);
+  const secondFetch = await cachedFetchJson('https://example.com/cached', { ttlMs: 60_000, fetcher: countingFetcher, dir: cacheDir });
+  assert.equal(secondFetch.data.n, 1);
+  assert.equal(secondFetch.fromCache, true);
+  assert.equal(cacheFetchCalls, 1);
+  const bypassedFetch = await cachedFetchJson('https://example.com/cached', { ttlMs: 0, fetcher: countingFetcher, dir: cacheDir });
+  assert.equal(bypassedFetch.fromCache, false);
+  assert.equal(cacheFetchCalls, 2);
+} finally {
+  rmSync(cacheDir, { recursive: true, force: true });
+}
+
+// --- reddit: normalizer maps real listing-child fields into the shared social item schema ---
+const redditFixture = {
+  id: 'abc123',
+  subreddit: 'stocks',
+  subreddit_name_prefixed: 'r/stocks',
+  title: 'NVDA long thesis',
+  author: 'value_hunter',
+  score: 42,
+  num_comments: 7,
+  upvote_ratio: 0.93,
+  permalink: '/r/stocks/comments/abc123/nvda_long_thesis/',
+  created_utc: 1750000000,
+  selftext: 'x'.repeat(400)
+};
+const normalizedReddit = normalizeRedditPost(redditFixture, { query: 'NVDA', collectedVia: 'reddit-oauth' });
+assert.equal(normalizedReddit.id, 'reddit-abc123');
+assert.equal(normalizedReddit.platform, 'Reddit');
+assert.equal(normalizedReddit.subreddit, 'r/stocks');
+assert.equal(normalizedReddit.author, 'value_hunter');
+assert.equal(normalizedReddit.score, 42);
+assert.equal(normalizedReddit.numComments, 7);
+assert.equal(normalizedReddit.url, 'https://reddit.com/r/stocks/comments/abc123/nvda_long_thesis/');
+assert.equal(normalizedReddit.publishedAt, new Date(1750000000 * 1000).toISOString());
+assert.equal(normalizedReddit.text, 'x'.repeat(400));
+assert.equal(normalizedReddit.summary.length, 303);
+assert.equal(normalizedReddit.collectedVia, 'reddit-oauth');
+assert.equal(normalizedReddit.dataQuality, 'full');
+assert.equal(normalizedReddit.query, 'NVDA');
+assert.equal(normalizedReddit.tier, '3A');
+
+// --- social chains: deterministic keyless degradation + injected-fetcher provider paths ---
+const savedSocialEnv = {};
+for (const key of ['TWITTERAPI_IO_KEY', 'TIKHUB_API_KEY', 'REDDIT_CLIENT_ID', 'REDDIT_CLIENT_SECRET', 'GOOGLE_API_KEY', 'GOOGLE_CSE_ID']) {
+  savedSocialEnv[key] = process.env[key];
+  delete process.env[key];
+}
+try {
+  // Keyless X chain performs no network calls: all three providers are skipped.
+  const keylessX = await fetchXPostsWithSource('NVDA');
+  assert.deepEqual(keylessX.items, []);
+  assert.equal(keylessX.provider, null);
+  assert.equal(keylessX.skippedSources.length, 3);
+  assert.ok(keylessX.skippedSources.every((skip) => skip.source && skip.reason && skip.fallback));
+
+  // Keyless Reddit chain falls through to the legacy public JSON endpoint (injected fetcher keeps this offline).
+  const legacyFetcher = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ data: { children: [{ data: redditFixture }] } })
+  });
+  const legacyReddit = await fetchRedditPostsWithSource('NVDA', { fetcher: legacyFetcher });
+  assert.equal(legacyReddit.provider, 'reddit-public-json');
+  assert.equal(legacyReddit.items.length, 1);
+  assert.equal(legacyReddit.items[0].collectedVia, 'reddit-public-json');
+  assert.equal(legacyReddit.skippedSources.length, 2);
+
+  // With OAuth credentials the chain uses the token endpoint then the oauth.reddit.com listing.
+  process.env.REDDIT_CLIENT_ID = 'test-client';
+  process.env.REDDIT_CLIENT_SECRET = 'test-secret';
+  const oauthUrls = [];
+  const oauthFetcher = async (url, options = {}) => {
+    oauthUrls.push(String(url));
+    if (String(url).includes('/api/v1/access_token')) {
+      assert.ok(String(options.headers.Authorization).startsWith('Basic '));
+      return { ok: true, status: 200, json: async () => ({ access_token: 'test-token', expires_in: 86400 }) };
+    }
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    return { ok: true, status: 200, json: async () => ({ data: { children: [{ data: redditFixture }] } }) };
+  };
+  const oauthReddit = await fetchRedditPostsWithSource('NVDA', { fetcher: oauthFetcher });
+  assert.equal(oauthReddit.provider, 'reddit-oauth');
+  assert.equal(oauthReddit.items.length, 1);
+  assert.equal(oauthReddit.items[0].collectedVia, 'reddit-oauth');
+  assert.ok(oauthUrls.some((url) => url.includes('oauth.reddit.com')));
+} finally {
+  for (const [key, value] of Object.entries(savedSocialEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+// --- social markdown renderer: engagement columns, data-quality flags, failure/skip sections ---
+const renderedSocialMd = renderSocialLeadsMarkdown({
+  ticker: 'TEST',
+  company: 'Test Co',
+  date: '2026-07-05',
+  items: [
+    normalizeRedditPost(redditFixture, { query: 'TEST', collectedVia: 'reddit-oauth' }),
+    {
+      id: 'x-1',
+      platform: 'X (Twitter)',
+      subreddit: '',
+      title: 'Bull thread',
+      text: 'Long thread text',
+      summary: 'Long thread text',
+      author: 'trader_x',
+      score: null,
+      numComments: 3,
+      likes: 120,
+      reposts: 30,
+      views: 5000,
+      url: 'https://x.com/trader_x/status/1',
+      publishedAt: '2026-07-01T12:00:00.000Z',
+      collectedVia: 'twitterapi',
+      dataQuality: 'full',
+      query: 'TEST',
+      tier: '3A'
+    },
+    {
+      id: 'x-cse-0',
+      platform: 'X (Twitter)',
+      subreddit: '',
+      title: 'Index-only result',
+      text: 'snippet',
+      summary: 'snippet',
+      author: '',
+      score: null,
+      numComments: null,
+      likes: null,
+      reposts: null,
+      views: null,
+      url: 'https://x.com/someone/status/2',
+      publishedAt: null,
+      collectedVia: 'google-cse',
+      dataQuality: 'index-only',
+      query: 'TEST',
+      tier: '3A'
+    }
+  ],
+  failures: [{ source: 'TikHub X API', error: 'boom' }],
+  skippedSources: [{ source: 'twitterapi.io', reason: 'TWITTERAPI_IO_KEY is not set.' }]
+});
+assert.ok(renderedSocialMd.includes('| Platform |'));
+assert.ok(renderedSocialMd.includes('Score 42'));
+assert.ok(renderedSocialMd.includes('7 comments'));
+assert.ok(renderedSocialMd.includes('120 likes'));
+assert.ok(renderedSocialMd.includes('30 reposts'));
+assert.ok(renderedSocialMd.includes('index-only'));
+assert.ok(renderedSocialMd.includes('2026-07-01'));
+assert.ok(renderedSocialMd.includes('## Collection failures'));
+assert.ok(renderedSocialMd.includes('## Skipped sources'));
+assert.ok(renderedSocialMd.includes('reddit-oauth'));
+
+// --- twitterapi.io client: pagination, header auth, normalization, request budget ---
+const savedXProviderEnv = {};
+for (const key of ['TWITTERAPI_IO_KEY', 'TWITTERAPI_MAX_REQUESTS_PER_RUN', 'TIKHUB_API_KEY', 'TIKHUB_MAX_REQUESTS_PER_RUN']) {
+  savedXProviderEnv[key] = process.env[key];
+  delete process.env[key];
+}
+try {
+  resetTwitterApiBudget();
+  process.env.TWITTERAPI_IO_KEY = 'test-key';
+  const tweetPageA = {
+    tweets: [{
+      type: 'tweet',
+      id: '1868000000000000000',
+      url: 'https://x.com/trader_x/status/1868000000000000000',
+      text: '$NVDA setting up for a breakout',
+      createdAt: 'Tue Dec 10 07:00:30 +0000 2024',
+      retweetCount: 30,
+      replyCount: 5,
+      likeCount: 120,
+      quoteCount: 2,
+      viewCount: 5000,
+      author: { type: 'user', userName: 'trader_x', name: 'Trader X', followers: 4200 }
+    }],
+    has_next_page: true,
+    next_cursor: 'cursor-page-2'
+  };
+  const tweetPageB = {
+    tweets: [{
+      type: 'tweet',
+      id: '1868000000000000001',
+      url: 'https://x.com/other/status/1868000000000000001',
+      text: 'NVDA supply chain note',
+      createdAt: 'Wed Dec 11 08:00:00 +0000 2024',
+      retweetCount: 1,
+      replyCount: 0,
+      likeCount: 4,
+      quoteCount: 0,
+      viewCount: 200,
+      author: { type: 'user', userName: 'other', name: 'Other', followers: 10 }
+    }],
+    has_next_page: false,
+    next_cursor: ''
+  };
+  const twitterApiPages = [tweetPageA, tweetPageB];
+  let twitterApiCall = 0;
+  const twitterApiUrls = [];
+  const twitterApiFetcher = async (url, options = {}) => {
+    twitterApiUrls.push(String(url));
+    assert.equal(options.headers['x-api-key'], 'test-key');
+    return { ok: true, status: 200, json: async () => twitterApiPages[twitterApiCall++] };
+  };
+  const twitterApiResult = await fetchTwitterApiPosts('$NVDA', { limit: 40, fetcher: twitterApiFetcher, cacheTtlMs: 0 });
+  assert.equal(twitterApiResult.items.length, 2);
+  assert.equal(twitterApiCall, 2);
+  assert.ok(twitterApiUrls[0].includes('queryType=Latest'));
+  assert.ok(twitterApiUrls[1].includes('cursor=cursor-page-2'));
+  const firstTweet = twitterApiResult.items[0];
+  assert.equal(firstTweet.id, 'x-1868000000000000000');
+  assert.equal(firstTweet.platform, 'X (Twitter)');
+  assert.equal(firstTweet.author, 'trader_x');
+  assert.equal(firstTweet.authorFollowers, 4200);
+  assert.equal(firstTweet.likes, 120);
+  assert.equal(firstTweet.reposts, 30);
+  assert.equal(firstTweet.numComments, 5);
+  assert.equal(firstTweet.views, 5000);
+  assert.equal(firstTweet.text, '$NVDA setting up for a breakout');
+  assert.equal(firstTweet.publishedAt, '2024-12-10T07:00:30.000Z');
+  assert.equal(firstTweet.collectedVia, 'twitterapi');
+  assert.equal(firstTweet.dataQuality, 'full');
+  assert.equal(firstTweet.url, 'https://x.com/trader_x/status/1868000000000000000');
+  assert.equal(twitterApiRequestsUsed(), 2);
+
+  // Budget exhaustion: further network calls must throw a recognizable error.
+  process.env.TWITTERAPI_MAX_REQUESTS_PER_RUN = '2';
+  await assert.rejects(
+    () => fetchTwitterApiPosts('$NVDA', { limit: 20, fetcher: twitterApiFetcher, cacheTtlMs: 0 }),
+    /budget/i
+  );
+
+  // --- TikHub client: envelope errors, X GraphQL extraction, Reddit listing extraction ---
+  resetTikHubBudget();
+  process.env.TIKHUB_API_KEY = 'tik-key';
+  const tikHubErrorFetcher = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ code: 401, message: 'Unauthorized: invalid token', data: null })
+  });
+  await assert.rejects(() => fetchTikHubXPosts('NVDA', { fetcher: tikHubErrorFetcher, cacheTtlMs: 0 }), /Unauthorized/);
+
+  const tikHubXData = {
+    search_by_raw_query: {
+      search_timeline: {
+        timeline: {
+          instructions: [{
+            type: 'TimelineAddEntries',
+            entries: [
+              {
+                entryId: 'tweet-99887',
+                content: {
+                  entryType: 'TimelineTimelineItem',
+                  itemContent: {
+                    tweet_results: {
+                      result: {
+                        rest_id: '99887',
+                        legacy: {
+                          full_text: 'NVDA supplier checks look strong',
+                          created_at: 'Tue Dec 10 07:00:30 +0000 2024',
+                          favorite_count: 12,
+                          retweet_count: 3,
+                          reply_count: 1,
+                          quote_count: 0
+                        },
+                        views: { count: '450' },
+                        core: {
+                          user_results: {
+                            result: { legacy: { screen_name: 'chipwatcher', name: 'Chip Watcher', followers_count: 1200 } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              { entryId: 'cursor-bottom-1', content: { entryType: 'TimelineTimelineCursor', cursorType: 'Bottom', value: 'next-cur' } }
+            ]
+          }]
+        }
+      }
+    }
+  };
+  const tikHubXFetcher = async (url, options = {}) => {
+    assert.equal(options.headers.Authorization, 'Bearer tik-key');
+    assert.ok(String(url).includes('/api/v1/twitter/web/fetch_search_timeline'));
+    return { ok: true, status: 200, json: async () => ({ code: 200, message: 'ok', data: tikHubXData }) };
+  };
+  const tikHubX = await fetchTikHubXPosts('NVDA', { limit: 5, fetcher: tikHubXFetcher, cacheTtlMs: 0 });
+  assert.equal(tikHubX.items.length, 1);
+  assert.equal(tikHubX.items[0].id, 'x-99887');
+  assert.equal(tikHubX.items[0].author, 'chipwatcher');
+  assert.equal(tikHubX.items[0].authorFollowers, 1200);
+  assert.equal(tikHubX.items[0].likes, 12);
+  assert.equal(tikHubX.items[0].views, 450);
+  assert.equal(tikHubX.items[0].publishedAt, '2024-12-10T07:00:30.000Z');
+  assert.equal(tikHubX.items[0].collectedVia, 'tikhub-x');
+  assert.equal(tikHubX.items[0].url, 'https://x.com/chipwatcher/status/99887');
+
+  const tikHubRedditFetcher = async (url, options = {}) => {
+    assert.equal(options.headers.Authorization, 'Bearer tik-key');
+    assert.ok(String(url).includes('/api/v1/reddit/app/fetch_dynamic_search'));
+    return { ok: true, status: 200, json: async () => ({ code: 200, data: { data: { children: [{ data: redditFixture }] } } }) };
+  };
+  const tikHubReddit = await fetchTikHubRedditPosts({ query: 'NVDA', fetcher: tikHubRedditFetcher, cacheTtlMs: 0 });
+  assert.equal(tikHubReddit.items.length, 1);
+  assert.equal(tikHubReddit.items[0].collectedVia, 'tikhub-reddit');
+  assert.equal(tikHubReddit.items[0].score, 42);
+
+  const tikHubWeirdFetcher = async () => ({ ok: true, status: 200, json: async () => ({ code: 200, data: { something: 'else' } }) });
+  await assert.rejects(() => fetchTikHubRedditPosts({ query: 'NVDA', fetcher: tikHubWeirdFetcher, cacheTtlMs: 0 }), /unrecognized/i);
+} finally {
+  for (const [key, value] of Object.entries(savedXProviderEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  resetTwitterApiBudget();
+  resetTikHubBudget();
+}
+
+// --- dedupeByUrl keeps first occurrence and drops later duplicates ---
+const dedupedItems = dedupeByUrl([
+  { url: 'https://x.com/a/1', title: 'first' },
+  { url: 'https://x.com/a/1', title: 'duplicate' },
+  { url: 'https://x.com/a/2', title: 'second' },
+  { url: null, title: 'kept-no-url' }
+]);
+assert.equal(dedupedItems.length, 3);
+assert.equal(dedupedItems[0].title, 'first');
+assert.deepEqual(dedupedItems.map((item) => item.title), ['first', 'second', 'kept-no-url']);
 const companySummary = summarizeCompanyInfo({
   ticker: 'TEST',
   profile: { company: 'Profile Co' },

@@ -192,7 +192,7 @@ assert.equal(normalizedReddit.tier, '3A');
 
 // --- social chains: deterministic keyless degradation + injected-fetcher provider paths ---
 const savedSocialEnv = {};
-for (const key of ['TWITTERAPI_IO_KEY', 'TIKHUB_API_KEY', 'REDDIT_CLIENT_ID', 'REDDIT_CLIENT_SECRET', 'GOOGLE_API_KEY', 'GOOGLE_CSE_ID']) {
+for (const key of ['X_SEARCH_ORIGIN', 'X_SEARCH_KEY', 'TWITTERAPI_IO_KEY', 'TIKHUB_API_KEY', 'REDDIT_CLIENT_ID', 'REDDIT_CLIENT_SECRET', 'GOOGLE_API_KEY', 'GOOGLE_CSE_ID']) {
   savedSocialEnv[key] = process.env[key];
   delete process.env[key];
 }
@@ -305,7 +305,7 @@ assert.ok(renderedSocialMd.includes('reddit-oauth'));
 
 // --- twitterapi.io client: pagination, header auth, normalization, request budget ---
 const savedXProviderEnv = {};
-for (const key of ['TWITTERAPI_IO_KEY', 'TWITTERAPI_MAX_REQUESTS_PER_RUN', 'TIKHUB_API_KEY', 'TIKHUB_MAX_REQUESTS_PER_RUN']) {
+for (const key of ['X_SEARCH_ORIGIN', 'X_SEARCH_KEY', 'TWITTERAPI_IO_KEY', 'TWITTERAPI_MAX_REQUESTS_PER_RUN', 'TIKHUB_API_KEY', 'TIKHUB_MAX_REQUESTS_PER_RUN']) {
   savedXProviderEnv[key] = process.env[key];
   delete process.env[key];
 }
@@ -375,8 +375,29 @@ try {
   assert.equal(firstTweet.url, 'https://x.com/trader_x/status/1868000000000000000');
   assert.equal(twitterApiRequestsUsed(), 2);
 
+  // A new host must not borrow credentials or re-fetch a repeated cursor.
+  process.env.X_SEARCH_ORIGIN = 'https://search.example';
+  await assert.rejects(() => fetchTwitterApiPosts('NVDA', { fetcher: twitterApiFetcher }), /together/);
+  assert.equal(twitterApiRequestsUsed(), 2);
+  process.env.X_SEARCH_KEY = 'separate';
+  delete process.env.TWITTERAPI_IO_KEY;
+  const compatible = await fetchTwitterApiPosts('NVDA', {
+    limit: 80, cacheTtlMs: 0,
+    fetcher: async (url, options) => {
+      assert.equal(new URL(url).origin, 'https://search.example');
+      assert.equal(options.headers['x-api-key'], 'separate');
+      assert.equal(options.redirect, 'error');
+      return { ok: true, json: async () => ({ ...tweetPageA, tweets: [] }) };
+    }
+  });
+  assert.equal(compatible.items.length, 0);
+  assert.equal(twitterApiRequestsUsed(), 4); // stop before requesting the repeated cursor
+  delete process.env.X_SEARCH_ORIGIN;
+  delete process.env.X_SEARCH_KEY;
+  process.env.TWITTERAPI_IO_KEY = 'test-key';
+
   // Budget exhaustion: further network calls must throw a recognizable error.
-  process.env.TWITTERAPI_MAX_REQUESTS_PER_RUN = '2';
+  process.env.TWITTERAPI_MAX_REQUESTS_PER_RUN = '4';
   await assert.rejects(
     () => fetchTwitterApiPosts('$NVDA', { limit: 20, fetcher: twitterApiFetcher, cacheTtlMs: 0 }),
     /budget/i

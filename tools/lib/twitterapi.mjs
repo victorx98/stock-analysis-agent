@@ -14,12 +14,25 @@ import { cachedFetchJson } from './fetch-cache.mjs';
  *            author: { userName, name, followers, ... } }
  *   Errors: non-200 with { error, message }. ~20 tweets per page.
  *
- * Pricing is pay-per-use (~$0.15 per 1k tweets), so calls run through the
+ * Search is metered by the configured service. Calls run through the
  * shared fetch cache and a per-process request budget
  * (TWITTERAPI_MAX_REQUESTS_PER_RUN, default 25).
  */
 
-const TWITTERAPI_BASE = 'https://api.twitterapi.io';
+function searchConfig() {
+  const origin = process.env.X_SEARCH_ORIGIN?.trim();
+  const key = process.env.X_SEARCH_KEY?.trim();
+  if (!origin && !key) {
+    if (!process.env.TWITTERAPI_IO_KEY) throw new Error('TWITTERAPI_IO_KEY is not set.');
+    return { base: 'https://api.twitterapi.io', key: process.env.TWITTERAPI_IO_KEY };
+  }
+  if (!origin || !key) throw new Error('Configure X_SEARCH_ORIGIN and X_SEARCH_KEY together.');
+  const base = new URL(origin);
+  if (base.protocol !== 'https:' || base.href !== base.origin + '/') {
+    throw new Error('X_SEARCH_ORIGIN must be an HTTPS origin.');
+  }
+  return { base: base.origin, key };
+}
 
 // Per-process request counter (CLI tools are one process per run).
 let requestsUsed = 0;
@@ -51,7 +64,7 @@ function budgetedFetcher(baseFetcher) {
       throw new Error(`twitterapi.io request budget exhausted (${maxRequestsPerRun()} per run; raise TWITTERAPI_MAX_REQUESTS_PER_RUN to override).`);
     }
     requestsUsed += 1;
-    return baseFetcher(url, options);
+    return baseFetcher(url, { ...options, redirect: 'error' });
   };
 }
 
@@ -117,7 +130,7 @@ export async function fetchTwitterApiPosts(query, {
   cacheTtlMs,
   cacheDir
 } = {}) {
-  if (!process.env.TWITTERAPI_IO_KEY) throw new Error('TWITTERAPI_IO_KEY is not set.');
+  const { base, key } = searchConfig();
 
   // Time bounds ride inside the query string per the twitterapi.io contract
   // (since:/until: date forms are explicitly unsupported; unix forms are).
@@ -128,27 +141,29 @@ export async function fetchTwitterApiPosts(query, {
   const items = [];
   const maxPages = Math.max(1, Math.ceil(limit / 20));
   const guardedFetcher = budgetedFetcher(fetcher);
+  const seen = new Set();
   let cursor = '';
   let firstUrl = null;
 
   for (let page = 0; page < maxPages; page += 1) {
-    const url = new URL('/twitter/tweet/advanced_search', TWITTERAPI_BASE);
+    const url = new URL('/twitter/tweet/advanced_search', base);
     url.searchParams.set('query', fullQuery);
     url.searchParams.set('queryType', 'Latest');
     url.searchParams.set('cursor', cursor);
     if (!firstUrl) firstUrl = url.toString(); // Key travels in a header, so URLs are safe to record.
 
     const { data } = await cachedFetchJson(url, {
-      headers: { 'x-api-key': process.env.TWITTERAPI_IO_KEY },
+      headers: { 'x-api-key': key },
       fetcher: guardedFetcher,
       ...(cacheTtlMs !== undefined ? { ttlMs: cacheTtlMs } : {}),
       ...(cacheDir ? { dir: cacheDir } : {})
     });
-    if (!Array.isArray(data.tweets)) {
-      throw new Error(`twitterapi.io response missing tweets array: ${JSON.stringify(data).slice(0, 200)}`);
+    if (data?.status === 'error' || !Array.isArray(data?.tweets)) {
+      throw new Error('Invalid advanced search response.');
     }
     items.push(...data.tweets.map((tweet) => normalizeTwitterApiPost(tweet, query)));
-    if (items.length >= limit || !data.has_next_page || !data.next_cursor) break;
+    if (items.length >= limit || !data.has_next_page || !data.next_cursor || seen.has(data.next_cursor)) break;
+    seen.add(data.next_cursor);
     cursor = data.next_cursor;
   }
 

@@ -105,19 +105,19 @@ export async function fetchXPostsWithSource(query, { limit = 20, sinceTime, unti
   const failures = [];
   const skippedSources = [];
 
-  if (process.env.TWITTERAPI_IO_KEY) {
+  if (process.env.TWITTERAPI_IO_KEY || process.env.X_SEARCH_KEY || process.env.X_SEARCH_ORIGIN) {
     try {
       const { sourceUrl, items } = await fetchTwitterApiPosts(query, { limit, sinceTime, untilTime, fetcher });
       return { provider: 'twitterapi', sourceUrl, items, failures, skippedSources };
     } catch (error) {
-      failures.push(providerFailure('twitterapi.io', 'advanced tweet search', error, 'Use TikHub X search or Google CSE fallback.'));
+      failures.push(providerFailure('X advanced search', 'advanced tweet search', error, 'Use TikHub X search or Google CSE fallback.'));
     }
   } else {
     skippedSources.push(providerSkipped(
       'twitterapi.io',
       'advanced tweet search',
       'TWITTERAPI_IO_KEY is not set.',
-      'Add TWITTERAPI_IO_KEY to .env for full X post data (text, engagement, timestamps).'
+      'Set X_SEARCH_ORIGIN and X_SEARCH_KEY for compatible advanced search.'
     ));
   }
 
